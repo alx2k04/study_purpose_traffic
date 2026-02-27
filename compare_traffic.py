@@ -3,6 +3,7 @@ import csv
 import os
 
 # --- CONFIGURATION ---
+SAVE_FILENAME = "comparison_results.csv"  # The name of the output file
 ALGORITHMS = {
     "Baseline (RR)": {
         "xml": "tripinfo_BASELINE.xml",
@@ -87,7 +88,15 @@ def main():
     print("="*100)
     
     results = {}
+    csv_rows = [] # List to hold data for CSV export
     
+    # Headers for the CSV
+    headers = [
+        "Algorithm", 
+        "Wait Time (s)", "Travel Time (s)",
+        "Latency (s)", "Energy (J)", "Cloud Usage (%)"
+    ]
+
     for alg_name, files in ALGORITHMS.items():
         print(f"Processing {alg_name}...")
         t_data = parse_sumo_xml(files['xml'])
@@ -95,6 +104,16 @@ def main():
         
         if t_data and a_data:
             results[alg_name] = {'traffic': t_data, 'algo': a_data}
+            
+            # Prepare row for CSV
+            csv_rows.append({
+                "Algorithm": alg_name,
+                "Wait Time (s)": round(t_data['Avg Waiting Time (s)'], 4),
+                "Travel Time (s)": round(t_data['Avg Travel Time (s)'], 4),
+                "Latency (s)": round(a_data['Avg Latency (s)'], 6),
+                "Energy (J)": round(a_data['Avg Energy (J)'], 6),
+                "Cloud Usage (%)": round(a_data['Cloud Usage (%)'], 2)
+            })
         else:
             print(f"  -> Warning: Missing or corrupt data for {alg_name}.")
 
@@ -102,30 +121,32 @@ def main():
         print("\nNo results found! Run your controllers first.")
         return
 
-    # --- PRINT TEXT TABLE ---
-    headers = [
-        "Algorithm", 
-        "Wait Time (s)", "Travel Time (s)",
-        "Latency (s)", "Energy (J)", "Cloud Usage (%)"
-    ]
+    # --- PRINT TEXT TABLE TO CONSOLE ---
     row_fmt = "{:<20} | {:<15} | {:<15} | {:<15} | {:<15} | {:<15}"
-    
     print("-" * 105)
     print(row_fmt.format(*headers))
     print("-" * 105)
     
-    for alg in ALGORITHMS.keys():
-        if alg in results:
-            d = results[alg]
-            print(row_fmt.format(
-                alg,
-                f"{d['traffic']['Avg Waiting Time (s)']:.2f}",
-                f"{d['traffic']['Avg Travel Time (s)']:.2f}",
-                f"{d['algo']['Avg Latency (s)']:.4f}",
-                f"{d['algo']['Avg Energy (J)']:.4f}",
-                f"{d['algo']['Cloud Usage (%)']:.1f}%"
-            ))
+    for row in csv_rows:
+        print(row_fmt.format(
+            row["Algorithm"],
+            row["Wait Time (s)"],
+            row["Travel Time (s)"],
+            row["Latency (s)"],
+            row["Energy (J)"],
+            f"{row['Cloud Usage (%)']}%"
+        ))
     print("-" * 105)
+
+    # --- SAVE TO CSV FILE ---
+    try:
+        with open(SAVE_FILENAME, mode='w', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=headers)
+            writer.writeheader()
+            writer.writerows(csv_rows)
+        print(f"\n[SUCCESS] Results saved to: {SAVE_FILENAME}")
+    except Exception as e:
+        print(f"\n[ERROR] Could not save CSV: {e}")
 
     # --- CALCULATE IMPROVEMENT ---
     if "Baseline (RR)" in results and "QIGA (Yours)" in results:
